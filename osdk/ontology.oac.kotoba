@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-mar
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.marmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-mar")
+  (:iri-base "https://itonami.cloud/ns/mar-market-entry-compliance#")
+
+  (class :mar-market-entry-compliance/CountryProfile
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/iso3166Code :mar-market-entry-compliance/countryName :mar-market-entry-compliance/nativeName :mar-market-entry-compliance/currencyCode :mar-market-entry-compliance/lastVerifiedAt])
+    (:invariant "Every artifact in the ontology must trace to a CountryProfile whose iso3166Code is exactly 'MAR'; no artifact may exist without this anchor.")
+    (:meaning "Root identity anchor"))
+
+  (class :mar-market-entry-compliance/MarketEntryRegulation
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/regulationCode :mar-market-entry-compliance/regulationTitle :mar-market-entry-compliance/regulationType :mar-market-entry-compliance/effectiveDate :mar-market-entry-compliance/sourceUrl :mar-market-entry-compliance/retrievedAt])
+    (:invariant "Every object with a sourceUrl property must also carry a retrievedAt timestamp; entries without a verified source are rejected (no fabricati")
+    (:meaning "Evidence integrity guard"))
+
+  (class :mar-market-entry-compliance/CompliancePhase
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/phaseCode :mar-market-entry-compliance/phaseLabel :mar-market-entry-compliance/sequenceOrder :mar-market-entry-compliance/estimatedDurationDays :mar-market-entry-compliance/isMandatory])
+    (:invariant "CompliancePhase records must form a total order by sequenceOrder; no phase may be entered before its predecessor is completed.")
+    (:meaning "Workflow ordering invariant"))
+
+  (class :mar-market-entry-compliance/CultureCatalogEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/category :mar-market-entry-compliance/itemName :mar-market-entry-compliance/itemNameLocal :mar-market-entry-compliance/summaryText :mar-market-entry-compliance/sourceUrl :mar-market-entry-compliance/retrievedAt])
+    (:invariant "GovernanceAuditLedgerEntry records are append-only; once isImmutable is true, no property may be modified or deleted.")
+    (:meaning "Append-only governance invariant"))
+
+  (class :mar-market-entry-compliance/ProcurementRegistryRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/registryNumber :mar-market-entry-compliance/legalForm :mar-market-entry-compliance/registrationDate :mar-market-entry-compliance/isActive :mar-market-entry-compliance/taxStatus])
+    (:invariant "A ProcurementRegistryRecord may only advance to QUALIFICATION phase if its taxStatus is 'verified'; 'unverified' or 'pending' blocks progres")
+    (:meaning "Compliance eligibility gate"))
+
+  (class :mar-market-entry-compliance/GovernanceAuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:mar-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :mar-market-entry-compliance/entityId)
+    (:required [:mar-market-entry-compliance/entityId :mar-market-entry-compliance/actionCode :mar-market-entry-compliance/actorId :mar-market-entry-compliance/occurredAt :mar-market-entry-compliance/decisionOutcome :mar-market-entry-compliance/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit-ledger entry recording a governance decision or state transition."))
+
+  (relation :mar-market-entry-compliance/countryHasRegulation
+    (:from :mar-market-entry-compliance/CountryProfile)
+    (:to :mar-market-entry-compliance/MarketEntryRegulation)
+    (:foreign-key :mar-market-entry-compliance/entityId))
+
+  (relation :mar-market-entry-compliance/regulationGovernsPhase
+    (:from :mar-market-entry-compliance/MarketEntryRegulation)
+    (:to :mar-market-entry-compliance/CompliancePhase)
+    (:foreign-key :mar-market-entry-compliance/entityId))
+
+  (relation :mar-market-entry-compliance/countryHasCultureEntry
+    (:from :mar-market-entry-compliance/CountryProfile)
+    (:to :mar-market-entry-compliance/CultureCatalogEntry)
+    (:foreign-key :mar-market-entry-compliance/entityId))
+
+  (relation :mar-market-entry-compliance/registryRecordSubjectToRegulation
+    (:from :mar-market-entry-compliance/ProcurementRegistryRecord)
+    (:to :mar-market-entry-compliance/MarketEntryRegulation)
+    (:foreign-key :mar-market-entry-compliance/entityId))
+
+  (relation :mar-market-entry-compliance/governanceEntryAuditsRecord
+    (:from :mar-market-entry-compliance/GovernanceAuditLedgerEntry)
+    (:to :mar-market-entry-compliance/ProcurementRegistryRecord)
+    (:foreign-key :mar-market-entry-compliance/entityId))
+
+  (action :mar-market-entry-compliance/verify-country-regulation-source
+    (:target :mar-market-entry-compliance/MarketEntryRegulation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Fetch and verify the authoritative source URL for a regulation, updating retrievedAt and confirming the regulation is in force."))
+
+  (action :mar-market-entry-compliance/register-procurement-entity
+    (:target :mar-market-entry-compliance/ProcurementRegistryRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create or update a procurement registry record with validated legal form and tax status."))
+
+  (action :mar-market-entry-compliance/catalog-culture-item
+    (:target :mar-market-entry-compliance/CultureCatalogEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Add a new culture catalog entry with a verified source URL and retrievedAt timestamp; reject entries without spec-basis."))
+
+  (action :mar-market-entry-compliance/advance-compliance-phase
+    (:target :mar-market-entry-compliance/CompliancePhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transition a market entrant's compliance status to the next phase in the sequence, enforcing mandatory phase ordering."))
+
+  (action :mar-market-entry-compliance/append-governance-audit-entry
+    (:target :mar-market-entry-compliance/GovernanceAuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable audit-ledger entry recording a governance decision, ensuring append-only semantics."))
+
+)
